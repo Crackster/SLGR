@@ -1,0 +1,4 @@
+<!-- The only folder that other apps may be given files from (see SessionShare.kt) -->
+<paths>
+    <external-cache-path name="shared" path="shared/" />
+</paths>

@@ -1,0 +1,10 @@
+<!-- A road running to the horizon with a red record dot. Android crops the outer part. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#4E636C" android:pathData="M47,28L61,28L93.9,108L14.1,108Z" />
+    <path android:fillColor="#F4F7F8" android:pathData="M53,31L55,31L55.4,38L52.6,38Z" />
+    <path android:fillColor="#F4F7F8" android:pathData="M51.5,73L56.5,73L58.2,94L49.8,94Z" />
+    <path android:fillColor="#F4F7F8" android:pathData="M54,55m-14,0a14,14 0,1 1,28 0a14,14 0,1 1,-28 0" />
+    <path android:fillColor="#E53935" android:pathData="M54,55m-11,0a11,11 0,1 1,22 0a11,11 0,1 1,-22 0" />
+</vector>

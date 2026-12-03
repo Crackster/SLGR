@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">SLGR</string>
+    <string name="tab_logger">Logger</string>
+    <string name="tab_recordings">Recordings</string>
+    <string name="tab_streams">Streams</string>
+    <string name="tab_profiles">Profiles</string>
+</resources>

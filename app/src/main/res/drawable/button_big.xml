@@ -1,0 +1,9 @@
+<!-- START/STOP: a pill. White here; MainActivity tints it green, red or grey. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#40FFFFFF">
+    <item>
+        <shape>
+            <solid android:color="#FFFFFF" />
+            <corners android:radius="100dp" />
+        </shape>
+    </item>
+</ripple>

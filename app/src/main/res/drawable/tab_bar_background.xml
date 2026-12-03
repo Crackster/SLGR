@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The tab bar: a thin line above it, then the surface colour -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <color android:color="@color/divider" />
+    </item>
+    <item android:top="1dp">
+        <color android:color="@color/surface" />
+    </item>
+</layer-list>

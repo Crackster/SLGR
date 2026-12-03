@@ -1,0 +1,26 @@
+<!-- Dark theme, the default: strong contrast, readable in sunlight, not blinding at night.
+     The light theme is in values-notnight. -->
+<resources>
+    <color name="background">#101518</color>
+    <color name="surface">#1B2328</color>        <!-- tiles and preview frame -->
+    <color name="outline">#37454C</color>        <!-- thin borders -->
+    <color name="divider">#29343A</color>        <!-- between rows of a card -->
+    <color name="tab_pill">#2E66D19E</color>     <!-- behind the icon of the open page -->
+    <color name="text">#F4F7F8</color>
+    <color name="text_dim">#A9B8BF</color>       <!-- labels -->
+    <color name="accent">#66D19E</color>         <!-- check marks, good GPS -->
+    <color name="warning">#FFB74D</color>
+    <color name="warning_surface">#33270F</color>
+    <color name="start">#17803F</color>
+    <color name="stop">#D32F2F</color>
+    <color name="neutral">#4A5A62</color>
+    <color name="plot1">#338CED</color>          <!-- lines of the plots, also for colour-blind eyes -->
+    <color name="plot2">#E76624</color>
+    <color name="plot3">#00A888</color>
+    <color name="plot4">#D28E05</color>
+    <color name="icon_background">#12333B</color>
+    <!-- The dot in the state chip; the chip is dark in both themes, so the same in both -->
+    <color name="switch_off">#C3CDD1</color>
+    <color name="chip_ready">#7CE0AE</color>
+    <color name="chip_busy">#FFC870</color>
+</resources>

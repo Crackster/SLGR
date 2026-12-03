@@ -1,0 +1,40 @@
+<resources>
+    <!-- These two are different in values-notnight (light theme) -->
+    <style name="Base" parent="@android:style/Theme.Material.NoActionBar" />
+    <style name="BaseDialog" parent="@android:style/Theme.Material.Dialog.Alert" />
+
+    <style name="Theme.SLGR" parent="Base">
+        <item name="android:windowBackground">@color/background</item>
+        <item name="android:statusBarColor">@color/background</item>
+        <item name="android:navigationBarColor">@color/background</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <!-- Switches and checkboxes in the app's green, also on phones whose own theme uses another colour -->
+        <item name="android:colorControlActivated">@color/accent</item>
+        <item name="android:textColorPrimary">@color/text</item>
+        <item name="android:textColorSecondary">@color/text_dim</item>
+        <item name="android:alertDialogTheme">@style/Theme.SLGR.Dialog</item>
+    </style>
+
+    <style name="Theme.SLGR.Dialog" parent="BaseDialog">
+        <item name="android:windowBackground">@drawable/dialog_background</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:textColorPrimary">@color/text</item>
+    </style>
+
+    <!-- The two small buttons -->
+    <style name="SmallButton">
+        <item name="android:background">@drawable/button_small</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/text</item>
+        <!-- Text shrinks if it does not fit -->
+        <item name="android:autoSizeTextType">uniform</item>
+        <item name="android:autoSizeMaxTextSize">16sp</item>
+        <item name="android:autoSizeMinTextSize">8dp</item>
+        <item name="android:drawablePadding">8dp</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">8dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+</resources>

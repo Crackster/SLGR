@@ -1,0 +1,30 @@
+# Build output and caches
+build/
+.gradle/
+.kotlin/
+
+# Settings of one PC (contains the user name)
+local.properties
+.idea/
+*.iml
+
+# Signing key: never publish
+*.jks
+*.keystore
+keystore.properties
+
+# Finished apps: attach them to a GitHub release instead
+*.apk
+*.aab
+app/release/
+
+# Files Windows and Android Studio leave behind
+Thumbs.db
+desktop.ini
+captures/
+
+# Recordings are private (video, position)
+sessions/
+session_*/
+
+__pycache__/

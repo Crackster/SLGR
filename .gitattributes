@@ -1,0 +1,5 @@
+# Line endings that the scripts need on every system
+* text=auto
+gradlew text eol=lf
+*.bat text eol=crlf
+*.jar binary

@@ -1,0 +1,8 @@
+<resources>
+    <style name="Base" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <!-- dark icons in the bars of the phone -->
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="BaseDialog" parent="@android:style/Theme.Material.Light.Dialog.Alert" />
+</resources>

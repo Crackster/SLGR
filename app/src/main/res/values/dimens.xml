@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tab bar at the bottom. Sideways (values-land) it is lower, to leave room for the page. -->
+    <dimen name="tab_bar_height">68dp</dimen>
+    <dimen name="tab_pill_width">64dp</dimen>
+    <dimen name="tab_pill_height">32dp</dimen>
+    <dimen name="tab_label_gap">4dp</dimen>
+    <!-- dp, not sp: the bar has a fixed height, and large text would be cut off -->
+    <dimen name="tab_label_size">12dp</dimen>
+</resources>

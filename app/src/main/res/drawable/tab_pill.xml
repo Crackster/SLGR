@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Behind the icon of a tab: a pill on the open page, and the touch ripple on every tab -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="?android:attr/colorControlHighlight">
+    <item android:id="@android:id/mask">
+        <shape>
+            <corners android:radius="100dp" />
+            <solid android:color="#FFFFFF" />
+        </shape>
+    </item>
+    <item>
+        <selector
+            android:enterFadeDuration="180"
+            android:exitFadeDuration="120">
+            <item android:state_selected="true">
+                <shape>
+                    <corners android:radius="100dp" />
+                    <solid android:color="@color/tab_pill" />
+                </shape>
+            </item>
+            <item>
+                <shape>
+                    <corners android:radius="100dp" />
+                    <solid android:color="@android:color/transparent" />
+                </shape>
+            </item>
+        </selector>
+    </item>
+</ripple>

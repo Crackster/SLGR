@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="tab_bar_height">56dp</dimen>
+    <dimen name="tab_pill_width">56dp</dimen>
+    <dimen name="tab_pill_height">28dp</dimen>
+    <dimen name="tab_label_gap">2dp</dimen>
+    <dimen name="tab_label_size">11dp</dimen>
+</resources>

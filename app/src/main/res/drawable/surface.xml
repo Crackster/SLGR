@@ -1,0 +1,5 @@
+<!-- Rounded box behind tiles and preview -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="@color/surface" />
+    <corners android:radius="16dp" />
+</shape>

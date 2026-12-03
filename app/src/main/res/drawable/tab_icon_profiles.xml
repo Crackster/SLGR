@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Filled when the page is open, drawn as lines when not -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/ic_profiles" android:state_selected="true" />
+    <item android:drawable="@drawable/ic_profiles_outline" />
+</selector>

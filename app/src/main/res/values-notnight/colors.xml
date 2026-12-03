@@ -1,0 +1,21 @@
+<!-- Light theme -->
+<resources>
+    <color name="background">#EEF2F4</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="outline">#BCC9CF</color>
+    <color name="divider">#E1E7EA</color>
+    <color name="tab_pill">#260E7440</color>
+    <color name="text">#12181B</color>
+    <color name="text_dim">#4C5B62</color>
+    <color name="accent">#0E7440</color>
+    <color name="warning">#8F5200</color>
+    <color name="warning_surface">#FFF0D6</color>
+    <color name="start">#17803F</color>
+    <color name="stop">#C62828</color>
+    <color name="neutral">#566870</color>
+    <color name="switch_off">#FAFBFC</color>
+    <color name="plot1">#257DE0</color>
+    <color name="plot2">#F47230</color>
+    <color name="plot3">#00B894</color>
+    <color name="plot4">#F2A600</color>
+</resources>
