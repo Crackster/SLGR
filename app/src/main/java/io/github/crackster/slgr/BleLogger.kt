@@ -136,7 +136,7 @@ class BleLogger(private val context: Context, private val csv: DataFile) {
     }
 
     private fun advert(r: ScanResult) {
-        if (Status.pausedAt(r.timestampNanos)) return
+        if (Status.pausedAt(r.timestampNanos) && !LiveHub.wantsPaused) return
         val address = r.device.address
         val device = byAddress[address]
         if (device == null && !all) return
@@ -153,7 +153,10 @@ class BleLogger(private val context: Context, private val csv: DataFile) {
     }
 
     private fun write(device: String, t: Long, rssi: Int, readings: List<Reading>) {
-        if (Status.pausedAt(t)) return
+        if (Status.pausedAt(t)) {   // nothing recorded, but a rule may wait for it
+            for (reading in readings) LiveHub.publishPaused(Sample(channelOf(device, reading.quantity), t, KEYS, doubleArrayOf(reading.value)))
+            return
+        }
         for (reading in readings) {
             csv.line("$t,${DataFile.quote(device)},${reading.quantity},${reading.value},${DataFile.quote(reading.unit)},${if (rssi == 0) "" else rssi}")
             counts.merge("$device ${reading.quantity}", 1L, Long::plus)

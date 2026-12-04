@@ -19,33 +19,52 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.lifecycle.LifecycleOwner
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
-/** Looks for a QR code with the camera. [onText] is called once, on the main thread. */
+/**
+ * Looks for a QR code with the camera. [onText] is called once, on the main thread.
+ *
+ * [onHide] comes when the page is closed, but also when the app goes to the background or the
+ * screen goes off: the camera stops then, and [update] starts it again when the page is back.
+ */
 class QrPage(activity: Activity, private val onText: (String) -> Unit) : Page(activity) {
-    private val executor = Executors.newSingleThreadExecutor()
+    private var executor: ExecutorService? = null
     private var provider: ProcessCameraProvider? = null
     private var useCase: ImageAnalysis? = null
-    private var asked = false
+    private var starting = false        // waits for the camera
+    private var visible = false         // between fill or update and onHide
+    private var error = ""              // the camera does not work: no new tries
     private var lastPictureMs = 0L      // only touched on the executor thread
-    @Volatile private var done = false
+    @Volatile private var done = false  // a code was read
     private lateinit var picture: ImageView
     private lateinit var hint: TextView
 
     override fun fill() {
         title("Scan a QR code")
-        hint = text("Hold the camera over the code.")
+        hint = text(error.ifEmpty { "Hold the camera over the code." })
         picture = ImageView(activity).apply { adjustViewBounds = true }
         add(picture, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        if (asked) return
-        asked = true
+        start()
+    }
+
+    override fun update() = start()
+
+    private fun start() {
+        visible = true
+        if (done || useCase != null || starting || error.isNotEmpty()) return
+        starting = true
         val future = ProcessCameraProvider.getInstance(activity)
         future.addListener({
+            starting = false
             try {
-                if (!done) bind(future.get())
+                if (!done && visible) bind(future.get())   // not if the page was left meanwhile
             } catch (e: Exception) {
                 Log.w("SLGR", "no camera", e)
-                hint.text = "The camera does not work: ${e.message}"
+                executor?.shutdown()
+                executor = null
+                error = "The camera does not work: ${e.message}"
+                hint.text = error
             }
         }, activity.mainExecutor)
     }
@@ -56,7 +75,7 @@ class QrPage(activity: Activity, private val onText: (String) -> Unit) : Page(ac
             .build()
         val analysis = ImageAnalysis.Builder().setResolutionSelector(resolution)
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
-        analysis.setAnalyzer(executor, ::analyze)
+        analysis.setAnalyzer(Executors.newSingleThreadExecutor().also { executor = it }, ::analyze)
         val camera = if (p.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
         p.bindToLifecycle(activity as LifecycleOwner, camera, analysis)
         provider = p
@@ -89,9 +108,10 @@ class QrPage(activity: Activity, private val onText: (String) -> Unit) : Page(ac
     }
 
     override fun onHide() {
-        done = true
+        visible = false
         useCase?.let { provider?.unbind(it) }
         useCase = null
-        executor.shutdown()
+        executor?.shutdown()
+        executor = null
     }
 }

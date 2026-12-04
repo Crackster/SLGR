@@ -82,7 +82,7 @@ All Kotlin sources are in `app/src/main/java/io/github/crackster/slgr/`.
 | Timing | SessionClock.kt, ClockFixer.kt, NtpClock.kt |
 | Sources | SensorLogger.kt, GpsLogger.kt, MicLogger.kt, RadioLogger.kt, DeviceLogger.kt, EventMarker.kt |
 | Camera | VideoRecorder.kt, MkvMuxer.kt, PhotoLogger.kt, CameraChoice.kt, CameraOptions.kt, PreviewFeed.kt |
-| Files | DataFile.kt, InfoFile.kt, SensorDb.kt |
+| Files | DataFile.kt, InfoFile.kt, SensorDb.kt, Json.kt |
 | Viewing | PlotView.kt, LivePlot.kt, PlotLoader.kt, SessionViewer.kt, SessionPlayer.kt, TrackView.kt, RecordingIndex.kt, PlaceNames.kt |
 | Sharing and export | SessionShare.kt, Exporter.kt, SortedTable.kt, Interpolator.kt, FileServer.kt, QrCode.kt |
 | Streams | Streams.kt, Payload.kt, HttpPush.kt, RetryQueue.kt, MqttLink.kt, Net.kt |

@@ -94,7 +94,10 @@ class MicLogger(context: Context, private val dir: File, private val csv: DataFi
                 readTotal += n
                 val loudness = dbfs(block, n)
                 if (loudness > peak) peak = loudness
-                if (Status.pausedAt(t)) continue
+                if (Status.pausedAt(t)) {
+                    if (LiveHub.wantsPaused) LiveHub.publishPaused(Sample("microphone", t, KEYS, doubleArrayOf(loudness)))
+                    continue
+                }
                 csv.line("$t,$samples,${"%.1f".format(Locale.US, loudness)}")
                 LiveHub.publish("microphone", t, KEYS, loudness)
                 file?.write(block, n)
@@ -149,12 +152,17 @@ class MicLogger(context: Context, private val dir: File, private val csv: DataFi
             header()
         }
 
-        /** Rewritten once per second, so the file stays valid after a crash. */
+        /**
+         * Rewritten once per second, so the file stays valid after a crash. The sizes have 32 bits:
+         * beyond 4 GiB (12 h at 48 kHz) both become 0xFFFFFFFF, the usual mark for "size unknown"
+         * (FFmpeg then reads to the end of the file), instead of wrapping round to a small size.
+         */
         private fun header() {
+            val tooLarge = size > MAX_WAV_DATA
             val h = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
-            h.put("RIFF".toByteArray()).putInt((36 + size).toInt()).put("WAVEfmt ".toByteArray())
+            h.put("RIFF".toByteArray()).putInt(if (tooLarge) -1 else (36 + size).toInt()).put("WAVEfmt ".toByteArray())
             h.putInt(16).putShort(1).putShort(1).putInt(rate).putInt(rate * 2).putShort(2).putShort(16)
-            h.put("data".toByteArray()).putInt(size.toInt())
+            h.put("data".toByteArray()).putInt(if (tooLarge) -1 else size.toInt())
             out.seek(0)
             out.write(h.array())
             out.seek(44 + size)
@@ -293,6 +301,7 @@ class MicLogger(context: Context, private val dir: File, private val csv: DataFi
     private companion object {
         const val SILENCE = -120.0
         val KEYS = listOf("dBFS")
+        const val MAX_WAV_DATA = 0xFFFFFFFFL - 36   // the RIFF size (36 more) must still fit in 32 bits
 
         /** 16 bit numbers as bytes, low byte first. */
         fun toBytes(block: ShortArray, n: Int): ByteArray {

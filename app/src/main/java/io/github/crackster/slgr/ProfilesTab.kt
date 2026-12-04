@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.widget.ImageView
+import java.io.File
 import java.io.IOException
 import java.util.Locale
 
@@ -16,7 +17,12 @@ class ProfilesTab(
     activity: Activity, private val openPage: (Page?) -> Unit, private val openSettings: () -> Unit, private val onSwitch: () -> Unit,
 ) : Page(activity) {
     private var asking = false   // a time server
-    private var toSave = ""      // waits for the user to choose a file
+
+    /**
+     * The profile text while the user chooses where to save it. A file, not a field: Android may
+     * build the screen again meanwhile (rotation) or even end the app, and then a field is empty.
+     */
+    private val toSave get() = File(activity.cacheDir, "profile_to_save.json")
 
     override fun fill() {
         title("Profiles & settings")
@@ -33,7 +39,14 @@ class ProfilesTab(
             row(Row("Use a profile from a QR code", "", R.drawable.ic_camera)) { if (!busy()) scan() }
         }
         row(Row("Save the settings as a profile", "As a file", R.drawable.ic_share)) {
-            export { text -> toSave = text; pick(Intent.ACTION_CREATE_DOCUMENT, REQUEST_SAVE) }
+            export { text ->
+                try {
+                    toSave.writeText(text)
+                    pick(Intent.ACTION_CREATE_DOCUMENT, REQUEST_SAVE)
+                } catch (e: IOException) {
+                    Ui.message(activity, "Not saved: ${e.message}")
+                }
+            }
         }
         row(Row("Show the settings as a QR code", "For another phone with SLGR", R.drawable.ic_qr)) { export(::showCode) }
         heading("Precise time")
@@ -103,12 +116,20 @@ class ProfilesTab(
 
     fun save(uri: Uri) {
         val error = try {
-            (activity.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("cannot open the file")).use { it.write(toSave.toByteArray()) }
+            val text = toSave.takeIf { it.exists() }?.readBytes()?.takeIf { it.isNotEmpty() }
+                ?: throw IOException("the profile is gone, please save it again")
+            (activity.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("cannot open the file")).use { it.write(text) }
+            toSave.delete()
             null
         } catch (e: Exception) {   // whatever the other app does
             e.message ?: e.toString()
         }
         Ui.message(activity, if (error == null) "Saved." else "Not saved: $error")
+    }
+
+    /** No file was chosen: the text (perhaps with passwords) need not wait any longer. */
+    fun cancelSave() {
+        toSave.delete()
     }
 
     fun open(uri: Uri) {
@@ -129,9 +150,9 @@ class ProfilesTab(
         }
     }
 
-    private fun scan() {
+    fun scan() {
         if (activity.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            activity.requestPermissions(arrayOf(Manifest.permission.CAMERA), MainActivity.REQUEST_PERMISSIONS)   // then tap again
+            activity.requestPermissions(arrayOf(Manifest.permission.CAMERA), MainActivity.REQUEST_FOR_BUTTON)   // then tap again
             return
         }
         openPage(QrPage(activity) { text ->

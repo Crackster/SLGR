@@ -2,6 +2,8 @@ package io.github.crackster.slgr
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
@@ -67,12 +69,13 @@ object Peers {
         if (reasons.isEmpty()) stop() else if (server == null) start()
     }
 
-    /** The settings changed. */
+    /** The settings changed (on the screen, so it is open). A running recording still wants it too. */
     @Synchronized
     fun restart(context: Context) {
+        val wanted = reasons + "screen"
         reasons.clear()
         stop()
-        want(context, "screen", true)
+        for (reason in wanted) want(context, reason, true)
     }
 
     private fun start() {
@@ -116,6 +119,8 @@ object Peers {
         val s = server ?: return
         server = null
         s.close()
+        for (c in serving) c.close()   // also those that knew the old code
+        serving.clear()
         for (l in links.values) l.close()
         links.clear()
         state.clear()
@@ -209,31 +214,59 @@ object Peers {
             } catch (e: IOException) {
                 break   // closed
             }
-            if (clients.get() >= MAX_CLIENTS) socket.close()
-            else Thread({ socket.use(::serve) }, "peer server").start()
+            if (clients.get() >= MAX_CLIENTS || !cameOverWifi(socket)) socket.close()
+            else Thread({ socket.use { serve(it, s) } }, "peer server").start()
         }
     }
 
-    private fun serve(socket: Socket) {
+    /**
+     * The server listens on all addresses, so it keeps working when the WiFi gives the phone a new
+     * one. But only phones in the WiFi (or the hotspot) may talk to it: not the internet over the
+     * mobile network, nor a VPN.
+     */
+    private fun cameOverWifi(socket: Socket): Boolean {
+        val local = plain(socket.localAddress ?: return false)
+        val manager = app.getSystemService(ConnectivityManager::class.java) ?: return true
+        @Suppress("DEPRECATION")   // the new way only works with a callback
+        for (network in manager.allNetworks) {
+            val c = manager.getNetworkCapabilities(network) ?: continue
+            if (!c.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) && !c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue
+            val link = manager.getLinkProperties(network) ?: continue
+            if (link.linkAddresses.any { plain(it.address).contentEquals(local) }) return false
+        }
+        return true
+    }
+
+    /** The bytes of an address; an IPv4 address written as IPv6 (::ffff:a.b.c.d) as plain IPv4. */
+    private fun plain(address: InetAddress): ByteArray {
+        val b = address.address
+        val mapped = b.size == 16 && (0 until 10).all { b[it] == 0.toByte() } && b[10] == 0xff.toByte() && b[11] == 0xff.toByte()
+        return if (mapped) b.copyOfRange(12, 16) else b
+    }
+
+    /** [s] = the server that took the connection; when it is stopped (e.g. a new code), this one ends too. */
+    private fun serve(socket: Socket, s: ServerSocket) {
         clients.incrementAndGet()
+        serving += socket
         try {
             socket.soTimeout = TIMEOUT_MS
             val out = socket.getOutputStream()
             val nonce = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
             out.write(JSONObject().put("slgr", 1).put("nonce", nonce).toString().plus("\n").toByteArray())
-            val answer = JSONObject(line(socket.getInputStream().bufferedReader()))
+            val answer = Json.parse(line(socket.getInputStream().bufferedReader()))
             if (answer.optString("proof") != proof(nonce)) {
                 Thread.sleep(1000)   // guessing must be slow
                 return
             }
             val name = Settings.peerName(app)
-            while (server != null) {
+            while (server === s) {
                 out.write((JSONObject().put("name", name).put("values", values()).toString() + "\n").toByteArray())
                 Thread.sleep(PERIOD_MS)
             }
         } catch (e: IOException) {   // the other one left
         } catch (e: JSONException) {
         } finally {
+            serving -= socket
             clients.decrementAndGet()
         }
     }
@@ -283,13 +316,13 @@ object Peers {
 
         private fun talk(s: Socket) {
             val reader = s.getInputStream().bufferedReader()
-            val hello = JSONObject(line(reader))
+            val hello = Json.parse(line(reader))
             if (hello.optInt("slgr") != 1) throw IOException("Not SLGR")
             s.getOutputStream().write((JSONObject().put("proof", proof(hello.getString("nonce"))).toString() + "\n").toByteArray())
             var known = false
             while (!closed) {
                 val message = try {
-                    JSONObject(line(reader))
+                    Json.parse(line(reader))
                 } catch (e: IOException) {
                     throw if (known) e else IOException("Refused: is the code the same?")
                 }
@@ -312,4 +345,5 @@ object Peers {
     private const val MAX_CHANNELS = 100
     private const val MAX_CLIENTS = 10
     private val clients = AtomicInteger()
+    private val serving: MutableSet<Socket> = ConcurrentHashMap.newKeySet()   // connections the server took
 }

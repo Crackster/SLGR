@@ -102,7 +102,10 @@ combined location, Android 12 and newer). Only if enabled.
 
 ### audio.wav or audio.aac, loudness.csv
 
-Mono, 16 bit. Pauses are cut out.
+Mono, 16 bit. Pauses are cut out. A WAV header can count only 4 GiB (about 12 hours at 48 kHz): beyond
+that both sizes are `0xFFFFFFFF` ("size unknown") and the samples continue to the end of the file.
+FFmpeg reads such a file to its end; some other tools stop at 4 GiB. *New recording every* in the
+settings avoids the limit.
 
 | Column | Meaning |
 |---|---|
@@ -165,7 +168,8 @@ Formats are chosen in **Settings > File formats**.
 | H.265, AV1, VP9 | About 40 % smaller than H.264. Phones without a hardware encoder encode in software, which can drop frames: check `measured_fps` first |
 | PNG, WebP, HEIC photos | Rotated upright when saved, so `rotation_degrees` is 0 |
 
-Data files are written line by line, so a crash or an empty battery loses at most the last line. An
+Data files are written line by line and saved to storage once per second, so a crash or an empty
+battery loses at most about the last second, and the last line may be cut off. An
 `.xlsx` file is a zip archive that is only readable once complete, and a sheet holds at most 1,048,576
 rows. That is why the Excel option records CSV and creates the workbook at the end. Any recording can
 also be exported to Excel later.

@@ -18,6 +18,7 @@ import java.net.Socket
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.security.SecureRandom
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.zip.Deflater
 import java.util.zip.ZipEntry
@@ -59,9 +60,10 @@ object FileServer {
         app = context.applicationContext
         val ip = localAddress(app) ?: return "No WiFi. Connect to a WiFi network or open a hotspot first."
         val random = SecureRandom()
-        code = "%06d".format(random.nextInt(1_000_000))
+        code = String.format(Locale.US, "%06d", random.nextInt(1_000_000))   // ASCII digits, also on a Persian phone
         token = ByteArray(16).also { random.nextBytes(it) }.joinToString("") { "%02x".format(it) }
         wrongCodes = 0
+        exportDir().deleteRecursively()   // left over if the app was stopped during an export
         for (port in FIRST_PORT until FIRST_PORT + TRIES) {
             val s = ServerSocket()
             try {
@@ -96,6 +98,8 @@ object FileServer {
         for (network in manager.allNetworks) {
             val c = manager.getNetworkCapabilities(network) ?: continue
             if (!c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) continue
+            // A VPN reports the transport below it, but its address cannot be reached from the WiFi.
+            if (c.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue
             val link = manager.getLinkProperties(network) ?: continue
             link.linkAddresses.map { it.address }.firstOrNull { it is Inet4Address && !it.isLoopbackAddress }?.let { return it }
         }
@@ -161,7 +165,13 @@ object FileServer {
         val query = target.substringAfter('?', "")
         val knows = cookie.split(';').any { it.trim() == "slgr=$token" }
         if (!knows) {
-            val given = query.split('&').firstOrNull { it.startsWith("code=") }?.removePrefix("code=")
+            val given = query.split('&').firstOrNull { it.startsWith("code=") }?.removePrefix("code=")?.let {
+                try {
+                    URLDecoder.decode(it, "UTF-8")
+                } catch (e: IllegalArgumentException) {   // a broken %-sequence
+                    it
+                }
+            }
             login(out, given)
             return
         }
@@ -281,11 +291,12 @@ object FileServer {
                     return
                 }
                 val file = File(dir, session.name + Exporter.FORMATS.getValue(format))
+                file.delete()   // a SQLite file would be added to, not replaced
                 try {
                     Exporter(app, session) { if (!isRunning) throw IOException("stopped") }.write(format, file)
-                } catch (e: IOException) {
+                } catch (e: Exception) {   // IOException, but also e.g. SQLiteException from a damaged recording
                     file.delete()
-                    answer(out, "500 Internal Server Error", page("Could not export", "<p>${html(e.message ?: "")}</p>"))
+                    answer(out, "500 Internal Server Error", page("Could not export", "<p>${html(e.message ?: e.toString())}</p>"))
                     return
                 } catch (e: OutOfMemoryError) {
                     file.delete()

@@ -282,8 +282,10 @@ class SensorLogger(
                     val strength = sqrt((v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).toDouble())
                     if (strength > accelPeak) accelPeak = strength
                 }
-                if (Status.pausedAt(t) || ch.tooEarly(t)) continue
-                if (ring.push(i, t, v, SensorKind.sizeOf(event))) ch.add(t)
+                // In a pause only the rules get the readings (marked PAUSED), and only if a rule wants them.
+                val paused = Status.pausedAt(t)
+                if (paused && !LiveHub.wantsPaused || ch.tooEarly(t)) continue
+                if (ring.push(if (paused) i or PAUSED else i, t, v, SensorKind.sizeOf(event)) && !paused) ch.add(t)
             }
         }
 
@@ -303,10 +305,14 @@ class SensorLogger(
 
     /** Writer thread. */
     private fun write(channel: Int, t: Long, v: FloatArray, n: Int) {
-        val ch = channels[channel]
+        val ch = channels[channel and PAUSED.inv()]
         val name = ch.kind.csvName
         val calculated = ch.derived?.let { it.compute(v, n) ?: return }
         val values = calculated ?: DoubleArray(n) { v[it].toDouble() }
+        if (channel and PAUSED != 0) {
+            LiveHub.publishPaused(Sample(name, t, Schema.keysOf(name, values.size), values))
+            return
+        }
         when {
             ch.kind.hasXyz -> imuCsv.line("$t,$name,${v[0]},${v[1]},${v[2]}")
             calculated != null -> otherCsv?.line("$t,$name,${calculated.joinToString(";") { it.toFloat().toString() }}")
@@ -325,5 +331,6 @@ class SensorLogger(
     private companion object {
         const val RING_SIZE = 8192   // about 4 s of everything at full speed
         const val RING_WIDTH = 16    // the largest sensor of Android has 15 values
+        const val PAUSED = 1 shl 30  // added to the channel number of a reading from a pause
     }
 }

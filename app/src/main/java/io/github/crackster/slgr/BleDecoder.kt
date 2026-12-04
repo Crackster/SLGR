@@ -38,7 +38,7 @@ private class JsonDecoder(text: String) : BleDecoder() {
 
     init {
         try {
-            val json = JSONObject(text)
+            val json = Json.parse(text)
             service = number(json.optString("service"))
             manufacturer = number(json.optString("manufacturer"))
             require((service == null) != (manufacturer == null)) { "\"service\" or \"manufacturer\" (hex) is needed" }

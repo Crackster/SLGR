@@ -17,8 +17,8 @@ android {
         applicationId = "io.github.crackster.slgr"
         minSdk = 29      // Android 10
         targetSdk = 36
-        versionCode = 12
-        versionName = "2.0"
+        versionCode = 13
+        versionName = "2.0.1"
     }
 
     signingConfigs {

@@ -8,6 +8,7 @@ import android.location.LocationManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Looper
+import java.math.BigDecimal
 import java.util.Locale
 
 /**
@@ -53,7 +54,10 @@ class GpsLogger(context: Context, private val csv: DataFile, private val otherCs
         // devices (the emulator) always report 0 and would lose all fixes.
         if (isGps && loc.extras?.getInt("satellites", -1) == 0 && !loc.hasSpeedAccuracy()) return
         if (isGps) lastFix = loc
-        if (Status.pausedAt(loc.elapsedRealtimeNanos)) return
+        if (Status.pausedAt(loc.elapsedRealtimeNanos)) {
+            if (isGps && LiveHub.wantsPaused) LiveHub.publishPaused(sample(loc))   // for the rules only
+            return
+        }
         // Values the receiver did not report are left empty in the CSV.
         val alt = if (loc.hasAltitude()) loc.altitude.toString() else ""
         val speed = if (loc.hasSpeed()) loc.speed.toString() else ""
@@ -70,8 +74,11 @@ class GpsLogger(context: Context, private val csv: DataFile, private val otherCs
         }
     }
 
-    /** To the screen and the streams, with the same privacy as in the file. */
-    private fun publish(loc: Location) {
+    /** To the screen and the streams. */
+    private fun publish(loc: Location) = LiveHub.publish(sample(loc))
+
+    /** With the same privacy as in the file. */
+    private fun sample(loc: Location): Sample {
         val keys = mutableListOf<String>()
         val values = mutableListOf<Double>()
         fun add(key: String, value: Double?) {
@@ -85,7 +92,7 @@ class GpsLogger(context: Context, private val csv: DataFile, private val otherCs
         if (loc.hasSpeed()) add("speed_mps", loc.speed.toDouble())
         if (loc.hasBearing()) add("bearing", loc.bearing.toDouble())
         if (loc.hasAccuracy()) add("acc_m", loc.accuracy.toDouble())
-        LiveHub.publish(Sample("location", loc.elapsedRealtimeNanos, keys, values.toDoubleArray()))
+        return Sample("location", loc.elapsedRealtimeNanos, keys, values.toDoubleArray())
     }
 
     /**
@@ -104,7 +111,7 @@ class GpsLogger(context: Context, private val csv: DataFile, private val otherCs
         "About 100 m" -> "%.3f".format(Locale.US, degrees)
         "About 10 km" -> "%.1f".format(Locale.US, degrees)
         "No coordinates" -> ""
-        else -> degrees.toString()
+        else -> BigDecimal.valueOf(degrees).toPlainString()   // never 5.0E-4 (near the equator or Greenwich)
     }
 
     // Android 10 calls these three and would crash if they were missing.

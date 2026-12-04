@@ -82,8 +82,11 @@ class RulesMenu(private val activity: Activity, private val onClose: () -> Unit)
 
     private fun askTopic() {
         Ui.askText(activity, "Topic of the MQTT message", "", "e.g. home/door or sensors/+/alarm", sentences = false, onCancel = ::chooseCondition) { topic ->
-            if (topic.isBlank()) chooseCondition()
-            else edit(Rule(Rules.MQTT + topic, 0.0, listOf(Rules.MARK)), -1)
+            when {
+                topic.isBlank() -> chooseCondition()
+                !Rules.isTopicFilter(topic) -> Ui.message(activity, "+ and # must stand alone between the / and # only at the end, e.g. sensors/+/alarm or home/#.", onClose = ::askTopic)
+                else -> edit(Rule(Rules.MQTT + topic, 0.0, listOf(Rules.MARK)), -1)
+            }
         }
     }
 

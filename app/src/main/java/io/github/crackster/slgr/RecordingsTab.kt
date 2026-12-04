@@ -111,11 +111,20 @@ class RecordingsTab(
         }
     }
 
-    fun open(item: RecordingItem) {
+    fun open(item: RecordingItem, seconds: Float = 0f) {
         viewer?.close()
-        val v = SessionViewer(activity, item, menu) { openPage(null) }
+        val v = SessionViewer(activity, item, menu, seconds) { openPage(null) }
         viewer = v
         openPage(v)
+    }
+
+    /** After the screen was built again (e.g. a rotation): the recording [name] at [seconds]. */
+    fun reopen(name: String, seconds: Float) {
+        val app = activity.applicationContext
+        Thread {
+            val item = RecordingIndex.load(app).firstOrNull { it.session.name == name }
+            activity.runOnUiThread { if (item != null && !activity.isDestroyed && viewer == null) open(item, seconds) }
+        }.start()
     }
 
     /** The page of one recording was left. */

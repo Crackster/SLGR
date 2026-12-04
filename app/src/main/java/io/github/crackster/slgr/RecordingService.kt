@@ -147,7 +147,8 @@ class RecordingService : LifecycleService() {
         tickerThread = HandlerThread("ticker").apply { start() }
         ticker = Handler(tickerThread.looper)
         streams = Streams(this, clock(), dir.name, rules, ::onCommand) { rule -> ticker.post { onMqttRule(rule) } }.also { it.start() }
-        liveRules = LiveRules(rules) { rule, t -> ticker.post { act(rule, t) } }.also { if (!it.isEmpty) LiveHub.subscribe(it) }
+        // Also in a pause: a rule like "light.value > 100: resume" must see the light while nothing is recorded.
+        liveRules = LiveRules(rules) { rule, t -> ticker.post { act(rule, t) } }.also { if (!it.isEmpty) LiveHub.subscribe(it, whilePaused = true) }
         Peers.want(this, "recording", true)
 
         sensorThread = HandlerThread("sensors").apply { start() }
@@ -192,6 +193,7 @@ class RecordingService : LifecycleService() {
         if (!dir.mkdirs()) throw IllegalStateException("cannot create $dir")
         files.clear()
         sqlite = null
+        val eventsBefore = if (::events.isInitialized) events else null   // of the part before a split: already stopped
         try {
             openFiles()
         } catch (e: Exception) {
@@ -207,6 +209,10 @@ class RecordingService : LifecycleService() {
             sqlite = null
             photos?.finish()
             photos = null
+            video?.finish()   // its encoder thread runs from the start
+            video = null
+            mic = null
+            if (::events.isInitialized && events !== eventsBefore) events.stop()   // its MediaSession
             dir.deleteRecursively()
             throw e
         }
@@ -216,6 +222,10 @@ class RecordingService : LifecycleService() {
         writeName()
         ntp = NtpClock.load(this)
         LiveHub.clear()
+        // Not yet made: so a failure below cleans up only what belongs to this start.
+        video = null
+        photos = null
+        mic = null
         sqlite = if (Settings.liveSqlite.isOn(this)) LiveSqlite(File(dir, "session.sqlite"), clock()) else null
         excel = Settings.dataFormat.get(this) == DataFile.EXCEL
         val gpsHeader = "t_ns,utc_ms,lat,lon,alt,speed_mps,bearing,acc_m"
@@ -233,9 +243,6 @@ class RecordingService : LifecycleService() {
         device = DeviceLogger(this, if (Settings.device.isOn(this)) newTable("device", "t_ns,name,value") else null)
         events = EventMarker(this, newTable("events", "t_ns,type"))
         val frames = newTable("frames", "frame_index,t_ns")
-        video = null
-        photos = null
-        mic = null
         when (Settings.cameraMode.get(this)) {
             "Video" -> video = VideoRecorder(this, dir, frames) { Status.message = it }
             "Photos" -> photos = PhotoLogger(this, dir, newTable("photos", "t_ns,file,rotation_degrees"))
@@ -362,7 +369,7 @@ class RecordingService : LifecycleService() {
             Status.gpsSpeedMps = if (fix.hasSpeed()) fix.speed else -1f
             if (firstFix == null) firstFix = fix
         }
-        if (ticks % 10 == 0 && !Status.paused) device.write()
+        if (ticks % 10 == 0) if (Status.paused) device.checkPaused() else device.write()
         val beepEvery = when (Settings.sounds.get(this)) { "Every 10 s too" -> 10; "Every 60 s too" -> 60; else -> 0 }
         if (beepEvery > 0 && ticks % beepEvery == 0 && !Status.paused) beep()
 

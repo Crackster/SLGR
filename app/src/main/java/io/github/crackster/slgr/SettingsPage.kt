@@ -51,7 +51,7 @@ class SettingsPage(activity: Activity, private val onChange: (Option) -> Unit) :
                 if (name == RULES) {
                     val rules = Rules.load(activity).size
                     row(Row("Rules", if (rules == 0) "If ..., then ...: none yet" else "$rules active", R.drawable.ic_rules, marked = rules > 0)) {
-                        RulesMenu(activity, ::refresh).show()
+                        if (!locked()) RulesMenu(activity, ::refresh).show()   // part of a profile, like the other settings
                     }
                     continue
                 }

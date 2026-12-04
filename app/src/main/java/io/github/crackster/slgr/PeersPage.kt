@@ -58,7 +58,8 @@ class PeersPage(activity: Activity) : Page(activity) {
             line.count = live.count
             val last = live.last
             line.values.text = last.indices.take(4).joinToString("   ") { i ->
-                (live.keys.getOrElse(i) { "" } + " %.2f").format(Locale.US, last[i]).trim()
+                // The name comes from another phone: never part of the format, a % in it would crash.
+                (live.keys.getOrElse(i) { "" } + " " + "%.2f".format(Locale.US, last[i])).trim()
             }
             line.curve.rows = live.snapshot()
             line.curve.invalidate()

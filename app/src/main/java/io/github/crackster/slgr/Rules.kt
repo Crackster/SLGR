@@ -2,6 +2,7 @@ package io.github.crackster.slgr
 
 import android.content.Context
 import android.os.SystemClock
+import org.eclipse.paho.client.mqttv3.MqttTopic
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -93,7 +94,15 @@ object Rules {
     /** Is this something SLGR can check and do? For rules from a profile. */
     fun isValid(rule: Rule): Boolean =
         rule.actions.isNotEmpty() && rule.actions.all { it in ACTIONS } && rule.value.isFinite() &&
-            (rule.condition in CONDITIONS || rule.isMqtt && rule.topic.isNotBlank() || LIVE.matches(rule.condition))
+            (rule.condition in CONDITIONS || rule.isMqtt && isTopicFilter(rule.topic) || LIVE.matches(rule.condition))
+
+    /** MQTT allows + and # only as whole levels and # only at the end: "a/+/b" and "a/#", not "a+" or "a/#/b". */
+    fun isTopicFilter(topic: String): Boolean = topic.isNotBlank() && try {
+        MqttTopic.validate(topic, true)
+        true
+    } catch (e: IllegalArgumentException) {
+        false
+    }
 
     fun toJson(rules: List<Rule>): JSONArray {
         val array = JSONArray()

@@ -62,7 +62,8 @@ http.server.HTTPServer(("", 8000), Receiver).serve_forever()
 ## MQTT broker
 
 - Protocols: `tcp://`, `ssl://`, `ws://` or `wss://`, with optional user name and password.
-- Topic: `slgr/{device_id}/{sensor}` by default.
+- Topic: `slgr/{device_id}/{sensor}` by default. `+` and `#` are only for listening, so in the topic
+  they are replaced by `_`.
 - Messages use the same JSON as above, sent for every sample or every 0.2 to 30 s.
 - While the broker is unreachable, up to 50,000 samples are buffered in memory; some can be lost.
 - Private certificate authorities work once installed in Android's settings.

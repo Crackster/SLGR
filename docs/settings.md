@@ -49,8 +49,8 @@ The first value is the default.
 
 | Setting | Values | Notes |
 |---|---|---|
-| WiFi networks nearby | Off, On | One scan every 30 s |
-| Bluetooth devices nearby | Off, On | Bluetooth LE. Android pauses scanning while the screen is off |
+| WiFi networks nearby | Off, On | One scan every 30 s. The live card shows the number of networks and the strongest signal |
+| Bluetooth devices nearby | Off, On | Bluetooth LE. Android pauses scanning while the screen is off. The live card shows the devices heard in the last 10 s and the strongest signal |
 | Weakest Bluetooth signal | All, -90 to -60 dBm | |
 | Battery, brightness, network | Off, On | Every 10 s, including WiFi and Bluetooth state |
 | Step and heart sensors | Off, On | Makes these sensors selectable. Heart sensors are not available on Android 16 and newer |
@@ -117,7 +117,8 @@ Rules trigger actions automatically. Each rule has one condition and one or more
 **Actions:** set a marker, pause, resume, stop, beep and vibrate, publish to MQTT, send to Meshtastic.
 
 A rule fires when its condition *becomes* true; a condition that is already true at the start waits
-until it has been false once. *Not again within* suppresses repeats for a number of seconds.
+until it has been false once. *Not again within* suppresses repeats for a number of seconds. Rules
+keep checking during a pause (nothing is recorded meanwhile), so a rule can also *resume*.
 
 Acceleration is the peak value of the last second (9.8 at rest); loudness is the loudest 0.1 s of it.
 Distance and speed require a GPS fix. Time and distance cover the whole session, also when it is split

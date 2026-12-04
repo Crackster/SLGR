@@ -10,6 +10,9 @@ import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import java.util.UUID
 
 /** Choosing Bluetooth sensors and radios. */
@@ -102,7 +105,7 @@ class BleMenu(private val activity: Activity, private val onChange: () -> Unit) 
         val needed = if (Build.VERSION.SDK_INT >= 31) listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT) else emptyList()
         val all = needed + Manifest.permission.ACCESS_FINE_LOCATION + Manifest.permission.ACCESS_COARSE_LOCATION
         if (all.any { activity.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }) {
-            activity.requestPermissions(all.toTypedArray(), MainActivity.REQUEST_PERMISSIONS)   // then tap again
+            activity.requestPermissions(all.toTypedArray(), MainActivity.REQUEST_FOR_BUTTON)   // then tap again
             return
         }
         val scanner = activity.getSystemService(BluetoothManager::class.java)?.adapter?.bluetoothLeScanner
@@ -150,11 +153,19 @@ class BleMenu(private val activity: Activity, private val onChange: () -> Unit) 
             Ui.message(activity, "Bluetooth is off.")
             return
         }
+        // When the screen is built again (rotation), the dialog goes without being dismissed: the
+        // scan must still stop, or it would run on at full power and keep the old screen in memory.
+        val lifecycle = (activity as? LifecycleOwner)?.lifecycle
+        val onDestroy = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_DESTROY) stop() }
+        lifecycle?.addObserver(onDestroy)
         AlertDialog.Builder(activity)
             .setTitle(title)
             .setAdapter(adapter) { _, i -> onFound(found[i]) }
             .setNegativeButton("Cancel", null)
-            .setOnDismissListener { stop() }
+            .setOnDismissListener {
+                stop()
+                lifecycle?.removeObserver(onDestroy)
+            }
             .show()
     }
 

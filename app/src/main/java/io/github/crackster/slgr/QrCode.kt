@@ -21,7 +21,12 @@ object QrCode {
 
     /** Black on white, also in the dark theme: cameras need that. */
     fun draw(text: String, pixels: Int): Bitmap {
-        val hints = mapOf(EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.L, EncodeHintType.MARGIN to 3)
+        // Without CHARACTER_SET the text is ISO-8859-1, and Greek, Cyrillic, Chinese, ... become "?".
+        // UTF-8 also writes an ECI mark, which tells readers (also older SLGR versions) how to read it.
+        val hints = mapOf(
+            EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.L, EncodeHintType.MARGIN to 3,
+            EncodeHintType.CHARACTER_SET to "UTF-8",
+        )
         val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, pixels, pixels, hints)
         val colors = IntArray(pixels * pixels) { if (matrix.get(it % pixels, it / pixels)) Color.BLACK else Color.WHITE }
         return Bitmap.createBitmap(colors, pixels, pixels, Bitmap.Config.ARGB_8888)

@@ -35,11 +35,26 @@ class DeviceLogger(private val context: Context, private val csv: DataFile?) {
         else -> false
     }
 
+    /** Battery and brightness, as the screen and the rules see them. */
+    private fun samples(t: Long, b: Intent?, brightness: Int): List<Sample> = listOfNotNull(
+        batteryPercent()?.let { Sample("battery", t, BATTERY_KEYS, doubleArrayOf(it, if (isCharging(b)) 1.0 else 0.0)) },
+        if (brightness >= 0) Sample("brightness", t, BRIGHTNESS_KEYS, doubleArrayOf(brightness / 255.0)) else null,
+    )
+
+    private fun brightness(): Int = AndroidSettings.System.getInt(context.contentResolver, AndroidSettings.System.SCREEN_BRIGHTNESS, -1)
+
+    /** In a pause: nothing is written, but a rule may wait for the battery or the brightness. */
+    fun checkPaused() {
+        if (csv == null || !LiveHub.wantsPaused) return
+        for (s in samples(SystemClock.elapsedRealtimeNanos(), battery(), brightness())) LiveHub.publishPaused(s)
+    }
+
     fun write() {
         val out = csv ?: return
         val t = SystemClock.elapsedRealtimeNanos()
         val b = battery()
-        batteryPercent()?.let { LiveHub.publish("battery", t, BATTERY_KEYS, it, if (isCharging(b)) 1.0 else 0.0) }
+        val brightness = brightness()
+        for (s in samples(t, b, brightness)) LiveHub.publish(s)
         if (b != null) {
             out.line("$t,battery_percent,${batteryPercent() ?: ""}")
             out.line("$t,battery_voltage_mv,${b.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0)}")
@@ -47,9 +62,7 @@ class DeviceLogger(private val context: Context, private val csv: DataFile?) {
             out.line("$t,battery_charging,${if (isCharging(b)) 1 else 0}")
             out.line("$t,battery_plugged,${if (b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0) 1 else 0}")
         }
-        val brightness = AndroidSettings.System.getInt(context.contentResolver, AndroidSettings.System.SCREEN_BRIGHTNESS, -1)
         out.line("$t,screen_brightness,$brightness")
-        if (brightness >= 0) LiveHub.publish("brightness", t, BRIGHTNESS_KEYS, brightness / 255.0)
         out.line("$t,network,${network()}")
         val rssi = wifiDbm()
         out.line("$t,wifi_connected,${if (rssi == null) 0 else 1}")

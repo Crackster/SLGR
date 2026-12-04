@@ -126,7 +126,11 @@ class Exporter(private val context: Context, private val session: File, private 
                     first = false
                     (extraCells(t) + cells).forEachIndexed { i, cell ->
                         if (i > 0) out.write(", ")
-                        val value = if (numberOrNull(header[i], cell) != null) cell else JSONObject.quote(cell)
+                        val value = when {
+                            numberOrNull(header[i], cell) != null -> cell
+                            cell.isEmpty() && !DataFile.isText(header[i]) -> "null"   // a number that was not measured
+                            else -> JSONObject.quote(cell)
+                        }
                         out.write("\"${header[i]}\": $value")
                     }
                     out.write("}")
@@ -327,16 +331,22 @@ class Exporter(private val context: Context, private val session: File, private 
     /** 2026-01-02T15:30:00.123Z, the only time format of KML */
     private fun utc(t: Long): String = Instant.ofEpochMilli(Math.floorDiv(clock.timeNs(t), 1_000_000L)).toString()
 
-    /** The GPS track and the markers, for Google Earth and other maps. */
     /** One GPS fix; [alt] may be empty. Text as in gps.csv, so nothing is rounded. */
     private class Fix(val t: Long, val lat: String, val lon: String, val alt: String)
+
+    /**
+     * "5.0E-4" -> "0.00050". Near the equator and Greenwich, gps.csv of older versions has such numbers;
+     * GPX allows no exponent (xsd:decimal), and many KML readers do not expect one either.
+     */
+    private fun decimal(text: String): String =
+        if ('E' in text || 'e' in text) text.toBigDecimalOrNull()?.toPlainString() ?: text else text
 
     private fun track(): List<Fix> {
         val track = mutableListOf<Fix>()
         var header = emptyList<String>()
         DataFile.find(session, "gps")?.let { gps -> read(gps, { header = it }) { t, cells ->
             val lat = cells[header.indexOf("lat")]
-            if (lat.isNotEmpty()) track += Fix(t, lat, cells[header.indexOf("lon")], cells[header.indexOf("alt")])
+            if (lat.isNotEmpty()) track += Fix(t, decimal(lat), decimal(cells[header.indexOf("lon")]), decimal(cells[header.indexOf("alt")]))
         } }
         if (track.isEmpty()) throw IOException("this recording has no positions")
         return track
@@ -527,17 +537,21 @@ class Exporter(private val context: Context, private val session: File, private 
     ) = withSorted(file) { db ->
         for (name in db.names.filter { it !in NOT_COMBINED }) {
             val table = SortedTable(db.db, name)
-            val lines = HashMap<Int, Interpolator>()
+            val lines = HashMap<String, Interpolator>()   // by column
             val firstValue = table.columns.indexOf("t_ns") + (if (clock.hasText) 2 else 1)
+            // Network and fused positions are far apart: a column for each source, not a mix of both.
+            val provider = if (name == "location_other") table.columns.indexOf("provider") else -1
             while (true) {
                 val row = table.next() ?: break
                 progress(0)
                 val t = row[2] as Long
                 for (i in firstValue until table.columns.size) {
+                    if (i == provider) continue
                     val key = table.columns[i]
                     val column = when {   // the same names as without interpolation
                         key == "value" -> name
                         name == "location" -> "gps_$key"
+                        provider >= 0 -> "location_${row[provider] ?: "other"}_$key"
                         else -> "${name}_$key"
                     }
                     when (val v = row[i]) {
@@ -546,7 +560,7 @@ class Exporter(private val context: Context, private val session: File, private 
                             val r = ((t - startNs) / stepNs).coerceIn(0, rows - 1L).toInt()
                             cells[r] = cells[r]?.let { "$it; $v" } ?: v
                         }
-                        is Number -> lines.getOrPut(i) {
+                        is Number -> lines.getOrPut(column) {
                             if ((columns.size + 1L) * rows > MAX_CELLS)
                                 throw IOException("too many rows, choose a longer step in Settings > Export")
                             val c = Column(rows, false)

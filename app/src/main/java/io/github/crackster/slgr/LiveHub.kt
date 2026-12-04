@@ -41,9 +41,26 @@ class LiveChannel(val keys: List<String>) {
 object LiveHub {
     val channels = ConcurrentHashMap<String, LiveChannel>()
     private val subscribers = CopyOnWriteArrayList<(Sample) -> Unit>()
+    private val pausedSubscribers = CopyOnWriteArrayList<(Sample) -> Unit>()
 
-    fun subscribe(subscriber: (Sample) -> Unit) { subscribers += subscriber }
-    fun unsubscribe(subscriber: (Sample) -> Unit) { subscribers -= subscriber }
+    /** [whilePaused]: also gets the readings of a pause (see [publishPaused]), e.g. for a rule that resumes. */
+    fun subscribe(subscriber: (Sample) -> Unit, whilePaused: Boolean = false) {
+        subscribers += subscriber
+        if (whilePaused) pausedSubscribers += subscriber
+    }
+
+    fun unsubscribe(subscriber: (Sample) -> Unit) {
+        subscribers -= subscriber
+        pausedSubscribers -= subscriber
+    }
+
+    /** Does anybody want the readings of a pause? If not, the sources need not make them. */
+    val wantsPaused get() = pausedSubscribers.isNotEmpty()
+
+    /** A reading taken during a pause: not recorded, streamed or shown, only checked by the rules. */
+    fun publishPaused(sample: Sample) {
+        for (s in pausedSubscribers) s(sample)
+    }
 
     /** A reading that belongs to a recording. */
     fun publish(sample: Sample) {

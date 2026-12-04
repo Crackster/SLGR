@@ -9,8 +9,9 @@ import java.io.IOException
 
 /**
  * One table of a recording (imu, gps, ...) as CSV, TSV or JSON Lines, with a buffer in front of
- * it (like fopen + setvbuf + fputs in C). All formats have one row per line, so a crash only
- * loses the last line. The rest of the app always uses CSV rows; the conversion happens here.
+ * it (like fopen + setvbuf + fputs in C). The service flushes it once per second, so a crash loses
+ * at most about the last second; all formats have one row per line, so only the last row can be
+ * cut off. The rest of the app always uses CSV rows; the conversion happens here.
  *
  * @Synchronized = take a mutex around the function. Needed because sensor/GPS/camera
  * threads write lines while the once-per-second timer thread flushes.

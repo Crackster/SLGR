@@ -4,6 +4,7 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 
 /**
@@ -23,9 +24,26 @@ object InfoFile {
         if (asCsv) {
             val text = StringBuilder("key,value\n")
             flatten("", json, text)
-            File(session, "$name.csv").writeText(text.toString())
+            replace(File(session, "$name.csv"), text.toString())
         } else {
-            File(session, "$name.json").writeText(json.toString(2))
+            replace(File(session, "$name.json"), json.toString(2))
+        }
+    }
+
+    /**
+     * Writes a new file beside the old one and only then puts it in its place. If writing fails (full
+     * storage, the app is stopped), the old file stays as it was: the one from START keeps the clock.
+     */
+    private fun replace(file: File, text: String) {
+        val temp = File(file.path + ".tmp")
+        try {
+            FileOutputStream(temp).use {
+                it.write(text.toByteArray())
+                it.fd.sync()   // on the disk before the name points to it
+            }
+            if (!temp.renameTo(file)) throw IOException("cannot replace ${file.name}")
+        } finally {
+            temp.delete()   // only still there if something failed
         }
     }
 

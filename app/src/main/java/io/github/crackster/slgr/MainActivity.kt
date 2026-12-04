@@ -179,11 +179,14 @@ class MainActivity : Activity(), LifecycleOwner {
             else askFor(missing)
         }
         showTab(tab)
-        // The settings page stays open when the screen is built again, e.g. after a new theme.
+        // A page stays open when the screen is built again, e.g. after a rotation or a new theme.
         savedInstanceState?.getString("settings")?.let {
             settingsPage.group = it.ifEmpty { null }
             openPage(settingsPage)
         }
+        savedInstanceState?.getString("viewer")?.let { recordingsTab.reopen(it, savedInstanceState.getFloat("viewer_s")) }
+        if (savedInstanceState?.getBoolean("peers") == true) openPage(PeersPage(this))
+        if (savedInstanceState?.getBoolean("qr") == true) profilesTab.scan()
     }
 
     // --------------------------------------------------------------- pages
@@ -228,6 +231,7 @@ class MainActivity : Activity(), LifecycleOwner {
     override fun onActivityResult(request: Int, result: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(request, result, data)
+        if (request == ProfilesTab.REQUEST_SAVE && result != RESULT_OK) profilesTab.cancelSave()
         val uri = data?.data ?: return
         if (result != RESULT_OK) return
         when (request) {
@@ -472,7 +476,16 @@ class MainActivity : Activity(), LifecycleOwner {
         state.putLong("countdown", countdownEndMs)
         state.putInt("tab", tab)
         state.putString("plot", plotKind?.csvName)
-        if (subPage === settingsPage) state.putString("settings", settingsPage.group ?: "")
+        when (val page = subPage) {
+            settingsPage -> state.putString("settings", settingsPage.group ?: "")
+            is SessionViewer -> {
+                state.putString("viewer", page.sessionName)
+                state.putFloat("viewer_s", page.seconds)
+            }
+            is PeersPage -> state.putBoolean("peers", true)
+            is QrPage -> state.putBoolean("qr", true)
+            else -> {}
+        }
     }
 
     // ------------------------------------------------------------- buttons
@@ -650,6 +663,20 @@ class MainActivity : Activity(), LifecycleOwner {
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<String>, results: IntArray) {
         if (results.isEmpty()) return   // dialog was interrupted, not answered
+        if (code == REQUEST_FOR_BUTTON) {
+            // After "Don't allow" twice Android refuses at once without asking: without this, the button
+            // would do nothing. After the first "no" it still asks, so then the next tap is enough.
+            val refused = permissions.filterIndexed { i, _ -> results[i] != PackageManager.PERMISSION_GRANTED }
+            if (refused.any { !shouldShowRequestPermissionRationale(it) }) AlertDialog.Builder(this)
+                .setMessage("SLGR may not use ${refused.map(::permissionName).distinct().joinToString(" and ")}. " +
+                    "It can be allowed in Android's settings for SLGR.")
+                .setPositiveButton("Open settings") { _, _ ->
+                    startActivity(Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                }
+                .setNegativeButton("Not now", null)
+                .show()
+            return
+        }
         val missing = missingPermissions()
         val text = StringBuilder()
         for ((permission, reason) in Settings.permissions(this)) if (permission in missing) text.append("$reason\n\n")
@@ -968,6 +995,14 @@ class MainActivity : Activity(), LifecycleOwner {
 
     companion object {
         const val REQUEST_PERMISSIONS = 1
+        /** Asked when a button needs it (QR code, Bluetooth search); then the button is tapped again. */
+        const val REQUEST_FOR_BUTTON = 2
+
+        private fun permissionName(permission: String) = when (permission) {
+            Manifest.permission.CAMERA -> "the camera"
+            Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION -> "the location"
+            else -> "Bluetooth devices nearby"
+        }
         private const val MAX_BLE_CARDS = 50
         private val TABS = listOf(R.id.loggerTab, R.id.recordingsTab, R.id.streamsTab, R.id.profilesTab)
         private val TAB_ICONS = listOf(R.drawable.ic_record, R.drawable.tab_icon_recordings, R.drawable.ic_stream, R.drawable.tab_icon_profiles)

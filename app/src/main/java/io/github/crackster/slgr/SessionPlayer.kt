@@ -121,8 +121,15 @@ class SessionPlayer(
 
     fun seek(seconds: Float) {
         now = (startNs + (seconds * 1e9).toLong()).coerceIn(startNs, endNs)
-        video?.second?.nearest(now)?.let { videoPlayer?.seekTo(it, MediaPlayer.SEEK_CLOSEST) }
-        sound?.second?.nearest(now)?.let { soundPlayer?.seekTo(it, MediaPlayer.SEEK_CLOSEST) }
+        for ((player, times) in listOf(videoPlayer to video?.second, soundPlayer to sound?.second)) {
+            if (player == null || times == null) continue
+            // While playing, a time without video (before its first frame, after it ended early) stops
+            // the player; else it would play on from its edge and pull the time back there.
+            // tick() starts it again when the time reaches it. Standing still: show the closest picture.
+            if (isPlaying && times.position(now) == null) {
+                if (player.isPlaying) player.pause()
+            } else times.nearest(now)?.let { player.seekTo(it, MediaPlayer.SEEK_CLOSEST) }
+        }
         clockNow = now
         clockMs = SystemClock.elapsedRealtime()
         onTime(seconds())

@@ -83,7 +83,7 @@ object Profiles {
     /** Throws IllegalArgumentException with a reason the user can understand. Changes nothing. */
     fun read(text: String): Import = try {
         require(text.length <= MAX_SIZE) { "It is too large." }
-        val json = JSONObject(text)
+        val json = Json.parse(text)
         require(json.optInt("slgr_profile") == 1) { "This is not a profile of SLGR." }
         val known = options().associateBy { it.key }
         val settings = LinkedHashMap<Option, String>()

@@ -1,5 +1,7 @@
 package io.github.crackster.slgr
 
+import android.os.SystemClock
+
 /** One value of a BLE sensor. */
 class Reading(val quantity: String, val value: Double, val unit: String = "")
 
@@ -25,6 +27,19 @@ object Bytes {
     }
 
     private fun sign(x: Long, size: Int): Long = if (x shr (8 * size - 1) and 1 == 1L) x - (1L shl 8 * size) else x
+
+    private const val DIGITS = "0123456789abcdef"
+
+    /** 2 bytes -> "0aff". Without String.format, which is slow for many short texts. */
+    fun toHex(b: ByteArray): String {
+        val text = CharArray(b.size * 2)
+        for (i in b.indices) {
+            val v = b[i].toInt() and 0xFF
+            text[2 * i] = DIGITS[v shr 4]
+            text[2 * i + 1] = DIGITS[v and 15]
+        }
+        return String(text)
+    }
 
     /** "0A ff" -> 2 bytes; null if it is not hex. */
     fun hex(text: String): ByteArray? {
@@ -272,10 +287,15 @@ object BleParsers {
     }
 }
 
-/** Notifications of heart rate belts, cycling sensors and power meters (standard services). */
-class GattParser(private val wheelMm: Double) {
-    private class Turns(val count: Long, val time: Long)
+/**
+ * Notifications of heart rate belts, cycling sensors and power meters (standard services).
+ * [nowMs] = a clock in ms for "how long without a new revolution".
+ */
+class GattParser(private val wheelMm: Double, private val nowMs: () -> Long = SystemClock::elapsedRealtime) {
+    /** The last revolution event: counter, its time (1/1024 or 1/2048 s) and when it arrived ([atMs]). */
+    private class Turns(val count: Long, val time: Long, val atMs: Long)
 
+    /** By service and counter: speed/cadence sensors and power meters count the wheel time in different units. */
     private val last = HashMap<String, Turns>()
 
     /** [characteristic] = its 16-bit number. */
@@ -311,10 +331,10 @@ class GattParser(private val wheelMm: Double) {
         val list = mutableListOf<Reading>()
         var at = 1
         if (flags and 1 != 0) {
-            wheel(list, Bytes.le(b, at, 4), Bytes.le(b, at + 4, 2), 1024.0)
+            wheel(list, "csc_wheel", Bytes.le(b, at, 4), Bytes.le(b, at + 4, 2), 1024.0)
             at += 6
         }
-        if (flags and 2 != 0) rpm("crank", Bytes.le(b, at, 2), 16, Bytes.le(b, at + 2, 2), 1024.0)?.let { list += Reading("cadence", it, "rpm") }
+        if (flags and 2 != 0) rpm("csc_crank", Bytes.le(b, at, 2), 16, Bytes.le(b, at + 2, 2), 1024.0)?.let { list += Reading("cadence", it, "rpm") }
         return list
     }
 
@@ -325,30 +345,41 @@ class GattParser(private val wheelMm: Double) {
         if (flags and 1 != 0) at += 1    // pedal balance
         if (flags and 4 != 0) at += 2    // torque
         if (flags and 16 != 0) {
-            wheel(list, Bytes.le(b, at, 4), Bytes.le(b, at + 4, 2), 2048.0)
+            wheel(list, "power_wheel", Bytes.le(b, at, 4), Bytes.le(b, at + 4, 2), 2048.0)
             at += 6
         }
-        if (flags and 32 != 0) rpm("crank", Bytes.le(b, at, 2), 16, Bytes.le(b, at + 2, 2), 1024.0)?.let { list += Reading("cadence", it, "rpm") }
+        if (flags and 32 != 0) rpm("power_crank", Bytes.le(b, at, 2), 16, Bytes.le(b, at + 2, 2), 1024.0)?.let { list += Reading("cadence", it, "rpm") }
         return list
     }
 
-    private fun wheel(list: MutableList<Reading>, count: Long, time: Long, ticks: Double) {
-        val rpm = rpm("wheel", count, 32, time, ticks) ?: return
+    private fun wheel(list: MutableList<Reading>, name: String, count: Long, time: Long, ticks: Double) {
+        val rpm = rpm(name, count, 32, time, ticks) ?: return
         list += Reading("wheel_rpm", rpm, "rpm")
         list += Reading("speed", rpm / 60 * wheelMm / 1000, "m/s")
     }
 
-    /** From two counters that begin again at 0 after their largest value. Null = first one. */
+    /**
+     * From two counters that begin again at 0 after their largest value. Null = nothing to say yet.
+     *
+     * Sensors send about once per second, also when no revolution was completed since the last
+     * message (below 60 rpm): then count and time are the same as before, which means "no news", not
+     * "stopped". Only after [STOPPED_MS] without a new revolution is it 0.
+     */
     private fun rpm(name: String, count: Long, bits: Int, time: Long, ticks: Double): Double? {
+        val now = nowMs()
         val old = last[name]
-        last[name] = Turns(count, time)
-        if (old == null) return null
+        if (old != null && count == old.count && time == old.time)
+            return if (now - old.atMs >= STOPPED_MS) 0.0 else null
+        last[name] = Turns(count, time, now)
+        // The time counter goes round every 64 s (32 s in 1/2048 s): after a longer stop the time in between is unknown.
+        if (old == null || now - old.atMs >= (1L shl 16) * 900 / ticks) return null
         val turns = Math.floorMod(count - old.count, 1L shl bits)
         val dt = Math.floorMod(time - old.time, 1L shl 16)
-        return if (dt == 0L) (if (turns == 0L) 0.0 else null) else turns * 60 * ticks / dt
+        return if (dt == 0L) null else turns * 60 * ticks / dt
     }
 
     companion object {
+        private const val STOPPED_MS = 3000L
         const val HEART_RATE = 0x2A37
         const val CSC = 0x2A5B
         const val POWER = 0x2A63

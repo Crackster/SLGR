@@ -252,9 +252,12 @@ class PhotoLogger(private val context: Context, dir: File, private val csv: Data
         screenPicture?.let { provider?.unbind(it) }
     }
 
-    /** Background thread: waits for the last photo. */
+    /**
+     * Background thread: waits for the last photo. Making a PNG or HEIC of a large photo can take
+     * several seconds (HEIC up to 10 s in writer.stop), and its row in photos.csv comes after that.
+     */
     fun finish() {
         executor.shutdown()
-        executor.awaitTermination(3, TimeUnit.SECONDS)
+        executor.awaitTermination(30, TimeUnit.SECONDS)
     }
 }

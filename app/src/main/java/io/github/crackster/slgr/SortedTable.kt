@@ -22,8 +22,10 @@ class SortedTable(private val db: SQLiteDatabase, val name: String) {
     }
 
     private fun load() {
-        val sql = "SELECT rowid, * FROM \"$name\" WHERE time > ? OR (time = ? AND rowid > ?) ORDER BY time, rowid LIMIT $BLOCK"
-        db.rawQuery(sql, arrayOf("$lastTime", "$lastTime", "$lastId")).use { c ->
+        // Row values (SQLite 3.15; Android 10 has 3.22) let SQLite jump to the place in the time index.
+        // The same with OR made it read the index from the start for each block: minutes for long rides.
+        val sql = "SELECT rowid, * FROM \"$name\" WHERE (time, rowid) > (?, ?) ORDER BY time, rowid LIMIT $BLOCK"
+        db.rawQuery(sql, arrayOf("$lastTime", "$lastId")).use { c ->
             while (c.moveToNext()) {
                 lastId = c.getLong(0)
                 lastTime = c.getLong(1)

@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.graphics.SurfaceTexture
+import android.media.MediaMetadataRetriever
 import android.os.Handler
 import android.os.Looper
 import android.text.format.Formatter
@@ -25,8 +26,10 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 /** One recording in detail: pictures and sound, plots that can be zoomed, the way, the markers. */
+/** [startSeconds]: where to begin, e.g. where it was before the screen was turned. */
 class SessionViewer(
-    activity: Activity, private val item: RecordingItem, private val menu: RecordingsMenu, private val onBack: () -> Unit,
+    activity: Activity, private val item: RecordingItem, private val menu: RecordingsMenu, private val startSeconds: Float,
+    private val onBack: () -> Unit,
 ) : Page(activity) {
 
     /** What is read once in the background. */
@@ -34,6 +37,7 @@ class SessionViewer(
         val startNs: Long, val endNs: Long, val choices: List<String>,
         val video: Pair<File, MediaTimes>?, val sound: Pair<File, MediaTimes>?, val photos: List<PhotoTime>,
         val track: List<TrackPoint>, val marks: List<TrackMarker>, val map: OfflineMap?, val rotation: Int,
+        val turnedByPlayer: Int,
     )
 
     private val handler = Handler(Looper.getMainLooper())
@@ -53,6 +57,10 @@ class SessionViewer(
     private var rangeTo = Float.NaN
     private var now = 0f
     private var closed = false
+
+    /** For opening it again after a rotation. */
+    val sessionName: String get() = item.session.name
+    val seconds: Float get() = now
 
     override fun fill() {
         title(item.title)
@@ -144,10 +152,27 @@ class SessionViewer(
         return Loaded(
             startNs, endNs, PlotLoader(session).choices().filter { it != PlotLoader.TRACK }, video, sound, photos, track, marks,
             OfflineMap.open(OfflineMap.file(activity)), videoInfo?.optInt("rotation_degrees") ?: 0,
+            video?.let { turnedByPlayer(it.first, videoInfo?.optInt("rotation_degrees") ?: 0) } ?: 0,
         )
     }
 
     private fun seconds(t: Long, startNs: Long) = ((t - startNs) / 1e9).toFloat()
+
+    /**
+     * How far the player turns the picture by itself: as the file's own note says. An MP4 has one;
+     * a WebM has none, and the note of an MKV is not read by every phone.
+     */
+    private fun turnedByPlayer(file: File, rotation: Int): Int {
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(file.path)
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+        } catch (e: RuntimeException) {
+            if (file.extension == "mp4") rotation else 0
+        } finally {
+            retriever.release()
+        }
+    }
 
     private fun rows(session: File, table: String, onRow: (Long, List<String>) -> Unit) {
         val file = DataFile.find(session, table) ?: return
@@ -168,7 +193,7 @@ class SessionViewer(
         showTrack(data)
         showPlots(data)
         showMarkers(data)
-        onTime(0f)
+        if (startSeconds > 0) player?.seek(startSeconds) else onTime(0f)
     }
 
     private fun showMedia(data: Loaded) {
@@ -199,16 +224,35 @@ class SessionViewer(
         }
     }
 
-    /** Keeps the proportions of the picture. The numbers in session.json are those before rotating. */
-    private fun shape(texture: View, frame: FrameLayout, data: Loaded) {
+    /**
+     * Keeps the proportions of the picture and shows it upright. The numbers in session.json are those
+     * before rotating; what the player does not turn by itself (a WebM) is turned here.
+     */
+    private fun shape(texture: TextureView, frame: FrameLayout, data: Loaded) {
         val info = InfoFile.read(item.session, "session").optJSONObject("video") ?: return
         var w = info.optInt("width", 16)
         var h = info.optInt("height", 9)
         if (data.rotation % 180 != 0) w = h.also { h = w }
+        val turn = Math.floorMod(data.rotation - data.turnedByPlayer, 360)
         frame.post {
             if (frame.width == 0 || w <= 0 || h <= 0) return@post
             val scale = minOf(frame.width.toFloat() / w, frame.height.toFloat() / h)
-            texture.layoutParams = FrameLayout.LayoutParams((w * scale).toInt(), (h * scale).toInt(), android.view.Gravity.CENTER)
+            val width = (w * scale).toInt()
+            val height = (h * scale).toInt()
+            texture.layoutParams = FrameLayout.LayoutParams(width, height, android.view.Gravity.CENTER)
+            texture.setTransform(turned(width.toFloat(), height.toFloat(), turn))
+        }
+    }
+
+    /**
+     * The player stretches the unturned picture over the whole [w] x [h] view. This turns it by
+     * [degrees] clockwise about the middle; at 90 or 270 it first gets the proportions it has lying.
+     */
+    private fun turned(w: Float, h: Float, degrees: Int): Matrix? {
+        if (degrees == 0) return null
+        return Matrix().apply {
+            if (degrees % 180 != 0) postScale(h / w, w / h, w / 2, h / 2)
+            postRotate(degrees.toFloat(), w / 2, h / 2)
         }
     }
 

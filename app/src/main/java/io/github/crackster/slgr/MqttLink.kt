@@ -18,9 +18,12 @@ import java.util.concurrent.TimeUnit
 /** Where the broker is and how to log in. */
 class MqttTarget(val url: String, val user: String, val password: String, val topicTemplate: String, val deviceId: String) {
 
-    /** slgr/{device_id}/{sensor} -> slgr/ab12cd34/accel */
+    /**
+     * slgr/{device_id}/{sensor} -> slgr/ab12cd34/accel. + and # are only for listening: the library
+     * refuses to publish to them (IllegalArgumentException), so they become _, also in the template.
+     */
     fun topic(sensor: String): String =
-        topicTemplate.replace("{device_id}", deviceId).replace("{sensor}", sensor.replace('#', '_').replace('+', '_'))
+        topicTemplate.replace("{device_id}", deviceId).replace("{sensor}", sensor).replace('#', '_').replace('+', '_')
 
     /** Connects and stays connected. Background thread. */
     fun connect(callback: MqttCallbackExtended?, reconnect: Boolean): MqttAsyncClient {
@@ -115,6 +118,9 @@ class MqttLink(
             }
         } catch (e: MqttException) {
             Log.w("SLGR", "mqtt", e)
+        } catch (e: IllegalArgumentException) {   // not a topic one can publish to; the queue would not help
+            Log.w("SLGR", "mqtt", e)
+            return
         }
         waiting.offer(Text(topic, text))
     }
@@ -134,6 +140,9 @@ class MqttLink(
                 client?.subscribe(all.toTypedArray(), IntArray(all.size))
             } catch (e: MqttException) {
                 Log.w("SLGR", "mqtt", e)
+            } catch (e: IllegalArgumentException) {   // a topic of a rule that is not a valid filter, e.g. a/#/b
+                Log.w("SLGR", "mqtt", e)
+                Streams.status["MQTT"] = "Connected, but cannot listen: ${e.message}"
             }
         }
 
@@ -180,6 +189,9 @@ class MqttLink(
                 publish(c, batch)
             } catch (e: MqttException) {   // the connection broke
                 lost += batch.size
+            } catch (e: IllegalArgumentException) {   // refused by the library; must not end this thread (and the app)
+                lost += batch.size
+                Streams.status["MQTT"] = MqttTarget.describe(e)
             }
         }
         val c = client ?: return

@@ -87,14 +87,17 @@ class Streams(
     fun tick(second: Int) {
         val radio = mesh ?: return
         if (second % Settings.number(Settings.meshEvery.get(context)) != 0 || Status.paused) return
-        if (meshWhat != "Summary") LiveHub.channels["location"]?.let { c ->
+        // "Nothing" sends neither; markers and notes still go out (see publishRule and the notes).
+        val position = meshWhat == "Position and summary" || meshWhat == "Position"
+        val summary = meshWhat == "Position and summary" || meshWhat == "Summary"
+        if (position) LiveHub.channels["location"]?.let { c ->
             val lat = c.keys.indexOf("lat")
             val lon = c.keys.indexOf("lon")
             val alt = c.keys.indexOf("alt")
             val v = c.last
             if (lat in v.indices && lon in v.indices && v[lat].isFinite() && v[lon].isFinite()) radio.sendPosition(v[lat], v[lon], v.getOrNull(alt)?.takeIf { it.isFinite() }, clock.timeNs(c.lastNs) / 1_000_000_000)
         }
-        if (meshWhat != "Position") radio.sendText(summary())
+        if (summary) radio.sendText(summary())
     }
 
     /** The strongest and the newest values, short enough for a radio message. */
@@ -134,7 +137,7 @@ class Streams(
         fun command(message: String): Pair<String, String>? {
             val text = message.trim()
             val (name, label) = if (text.startsWith("{")) try {
-                val json = JSONObject(text)
+                val json = Json.parse(text)
                 json.optString("command") to json.optString("text")
             } catch (e: JSONException) {
                 return null
